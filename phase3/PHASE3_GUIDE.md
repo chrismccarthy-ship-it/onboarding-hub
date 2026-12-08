@@ -58,6 +58,12 @@ No code change needed — it's all configuration:
 
 Until enabled, both exercise the real code path but record **Simulated** — safe for demos, honest in the log. The expected payloads are `{"text": "..."}` for Slack and `{"to": "...", "message": "..."}` for SMS; adjust `OnboardingNotifier.sendSlack` / `sendSms` if your provider differs.
 
+## Consent and limits
+
+- **Email** is skipped (logged as `Skipped`) for contacts with *Email Opt Out* ticked.
+- **SMS** goes to the contact's `MobilePhone`, and only when `Onboarding_SMS_Opt_In__c` is ticked on the contact. No number or no consent is logged as `Skipped` with the reason.
+- All emails in a batch chunk go out in **one** `Messaging.sendEmail` call, so a chunk of 50 reminders stays inside the 10-call transaction limit.
+
 ## Limitations & notes
 
 - **Slack/SMS need external infra** (webhook/provider + Remote Site Setting). They are *real-capable* but ship **disabled → simulated**; don't promise live Slack/SMS in a demo without configuring them (see above).

@@ -7,7 +7,7 @@
 
 // 1. Find the Lakeside checklist and an open required item
 Checklist__c cl = [
-    SELECT Id, Contact__c, Contact__r.Email
+    SELECT Id, Contact__c, Contact__r.Email, Contact__r.MobilePhone, Contact__r.Onboarding_SMS_Opt_In__c
     FROM Checklist__c
     WHERE Account__r.Name = 'Lakeside Regional Holdings'
     ORDER BY CreatedDate DESC LIMIT 1
@@ -22,12 +22,18 @@ Checklist_Item__c item = [
 String to = (cl.Contact__r != null && cl.Contact__r.Email != null)
             ? cl.Contact__r.Email : UserInfo.getUserEmail();
 
+// SMS needs a mobile number AND the contact's opt-in; otherwise it is logged as Skipped.
+Boolean smsOk = cl.Contact__r != null && String.isNotBlank(cl.Contact__r.MobilePhone)
+                && cl.Contact__r.Onboarding_SMS_Opt_In__c == true;
+
 // 2. Fire one notification per channel (callouts first, then insert logs)
 List<OnboardingNotifier.Outcome> outs = new List<OnboardingNotifier.Outcome>{
     OnboardingNotifier.dispatch(item, 'Email',  'Reminder: ' + item.Title__c, 'Please complete your onboarding task.', to),
     OnboardingNotifier.dispatch(item, 'In-App', 'Reminder: ' + item.Title__c, 'Please complete your onboarding task.', null),
     OnboardingNotifier.dispatch(item, 'Slack',  'Reminder',                    'Overdue onboarding item for Lakeside.', null),
-    OnboardingNotifier.dispatch(item, 'SMS',    'Reminder',                    'Your onboarding task is due.', to)
+    smsOk
+        ? OnboardingNotifier.dispatch(item, 'SMS', 'Reminder', 'Your onboarding task is due.', cl.Contact__r.MobilePhone)
+        : OnboardingNotifier.skipped(item, 'SMS', null, 'Your onboarding task is due.', 'No mobile number or SMS consent on the contact')
 };
 List<Notification_Log__c> logs = new List<Notification_Log__c>();
 for (OnboardingNotifier.Outcome o : outs) {

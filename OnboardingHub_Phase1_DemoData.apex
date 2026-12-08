@@ -43,8 +43,10 @@ System.debug('Created branding configs');
 Account acc = new Account(Name = 'Lakeside Regional Holdings');
 insert acc;
 
+Schema.RecordTypeInfo clientRt = Schema.SObjectType.Checklist__c.getRecordTypeInfosByDeveloperName().get('Client');
+Id clientRtId = (clientRt != null && clientRt.isAvailable()) ? clientRt.getRecordTypeId() : null;
 Checklist__c cl = new Checklist__c(
-    RecordTypeId = Schema.SObjectType.Checklist__c.getRecordTypeInfosByDeveloperName().get('Client').getRecordTypeId(),
+    RecordTypeId = clientRtId,
     Account__c = acc.Id,
     Checklist_Type__c = 'Onboarding',
     Client_Segment__c = 'B2B',

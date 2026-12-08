@@ -20,6 +20,7 @@
     <fieldPermissions><editable>true</editable><field>Notification_Log__c.Message__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Notification_Log__c.Sent_Date__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Checklist_Item__c.Escalation_Level__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Contact.Onboarding_SMS_Opt_In__c</field><readable>true</readable></fieldPermissions>
 
     <classAccesses><apexClass>OnboardingNotifier</apexClass><enabled>true</enabled></classAccesses>
     <classAccesses><apexClass>OnboardingReminderBatch</apexClass><enabled>true</enabled></classAccesses>
