@@ -79,6 +79,6 @@ public with sharing class OnboardingAgentActions {
         }
         return responses;
     }
-    // Completing an item is a separate action: see OnboardingAgentComplete
+    // Completing an item is a separate action: see OnboardingItemActions
     // (Apex allows only one @InvocableMethod per class).
 }

@@ -226,12 +226,12 @@ private class OnboardingDashboardControllerTest {
     static void testAgentCompleteItem() {
         OnboardingDashboardController.internalOverride = true;
         Checklist_Item__c item = [SELECT Id FROM Checklist_Item__c WHERE Status__c = 'Not Started' LIMIT 1];
-        OnboardingAgentComplete.CompleteRequest req = new OnboardingAgentComplete.CompleteRequest();
+        OnboardingItemActions.CompleteRequest req = new OnboardingItemActions.CompleteRequest();
         req.itemId = item.Id;
 
         Test.startTest();
-        List<OnboardingAgentComplete.CompleteResponse> resp =
-            OnboardingAgentComplete.completeItem(new List<OnboardingAgentComplete.CompleteRequest>{ req });
+        List<OnboardingItemActions.CompleteResponse> resp =
+            OnboardingItemActions.completeItem(new List<OnboardingItemActions.CompleteRequest>{ req });
         Test.stopTest();
 
         System.assertEquals('Item marked complete.', resp[0].result, 'Item should complete');
@@ -241,12 +241,12 @@ private class OnboardingDashboardControllerTest {
     static void testAgentCompleteBlockedForExternal() {
         OnboardingDashboardController.internalOverride = false;
         Checklist_Item__c hidden = [SELECT Id FROM Checklist_Item__c WHERE Visible_In_Portal__c = false LIMIT 1];
-        OnboardingAgentComplete.CompleteRequest req = new OnboardingAgentComplete.CompleteRequest();
+        OnboardingItemActions.CompleteRequest req = new OnboardingItemActions.CompleteRequest();
         req.itemId = hidden.Id;
 
         Test.startTest();
-        List<OnboardingAgentComplete.CompleteResponse> resp =
-            OnboardingAgentComplete.completeItem(new List<OnboardingAgentComplete.CompleteRequest>{ req });
+        List<OnboardingItemActions.CompleteResponse> resp =
+            OnboardingItemActions.completeItem(new List<OnboardingItemActions.CompleteRequest>{ req });
         Test.stopTest();
 
         System.assert(resp[0].result.startsWith('Error:'), 'Agent acting for a client must not complete internal items');

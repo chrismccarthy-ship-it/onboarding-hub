@@ -26,7 +26,7 @@ The `onboardingHub` component, populated with the Phase 1 NACHA demo scenario (L
 
 ## Security note
 
-The internal view is granted by the server, not by the component property: a user needs the `Onboarding_Internal_User` custom permission (included in the `OnboardingHub_Admin` permission set). Without it, `getDashboard` runs external queries that never select internal notes, the Tax ID, or non-portal items. Progress rollups run in triggers (`OnboardingProgressService`), so edits made outside the dashboard keep the numbers right. The "Complete Onboarding Item" agent action lives in `OnboardingAgentComplete`.
+The internal view is granted by the server, not by the component property: a user needs the `Onboarding_Internal_User` custom permission (included in the `OnboardingHub_Admin` permission set). Without it, `getDashboard` runs external queries that never select internal notes, the Tax ID, or non-portal items. Progress rollups run in triggers (`OnboardingProgressService`), so edits made outside the dashboard keep the numbers right. The "Complete Onboarding Item" agent action lives in `OnboardingItemActions`.
 
 ---
 

@@ -50,7 +50,7 @@ It serves three audiences from one data model and one core component:
         → save File to checklist → email client
 ```
 
-**Agentforce:** `OnboardingAgentActions.getChecklistStatus()` and `OnboardingAgentComplete.completeItem()` (one `@InvocableMethod` per class).
+**Agentforce:** `OnboardingAgentActions.getChecklistStatus()` and `OnboardingItemActions.completeItem()` (one `@InvocableMethod` per class).
 
 ---
 
@@ -84,7 +84,7 @@ It serves three audiences from one data model and one core component:
 | `OnboardingDashboardController` | Cacheable `getDashboard()`, `completeStep/completeItem`. Decides the audience on the server (`Onboarding_Internal_User` custom permission); external queries never select internal fields or items |
 | `OnboardingDocAnalyzer` / `AnalyzerJob` | Phase 2: read docs → Models API → extract KYC fields → auto-complete/needs-review → platform event |
 | `OnboardingDocService`, `OnboardingRollup` | Phase 2: file ops; standalone checklist rollup |
-| `OnboardingAgentActions` / `OnboardingAgentComplete` | Agentforce invocable actions |
+| `OnboardingAgentActions` / `OnboardingItemActions` | Agentforce invocable actions |
 | `OnboardingProgressService` + two triggers | Step → item → checklist rollups on every edit path |
 | `OnboardingReminderBatch` / `OnboardingReminderScheduler` | Phase 3: scheduled reminder/escalation engine (quiet-period guarded, callouts-before-DML) |
 | `OnboardingNotifier` | Phase 3: channel router → `Notification_Log__c` |

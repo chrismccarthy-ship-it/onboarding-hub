@@ -1,11 +1,11 @@
 /**
- * OnboardingAgentComplete
+ * OnboardingItemActions
  * Invocable action so an Agentforce Service Agent can complete a checklist item.
  * Lives in its own class because Apex allows only one @InvocableMethod per class.
  * The permission check is in OnboardingDashboardController.completeItem: an agent acting for
  * a client can complete portal-visible items only.
  */
-public with sharing class OnboardingAgentComplete {
+public with sharing class OnboardingItemActions {
 
     public class CompleteRequest {
         @InvocableVariable(label='Checklist Item Id' required=true)
