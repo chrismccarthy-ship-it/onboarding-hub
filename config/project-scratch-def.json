@@ -1,0 +1,9 @@
+{
+  "orgName": "Onboarding Hub test org",
+  "edition": "Developer",
+  "features": ["Communities"],
+  "settings": {
+    "communitiesSettings": { "enableNetworksEnabled": true },
+    "lightningExperienceSettings": { "enableS1DesktopEnabled": true }
+  }
+}

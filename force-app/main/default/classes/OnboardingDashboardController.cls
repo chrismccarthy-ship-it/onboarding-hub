@@ -1,9 +1,26 @@
 /**
  * OnboardingDashboardController
  * Service layer for the white-label onboarding dashboard LWC.
- * Methods are cacheable for LWC wire adapters and exposed for Experience Cloud (guest/portal) use.
+ *
+ * AUDIENCE: the server decides who is internal. A caller gets the internal view only when
+ * they ask for it AND hold the Onboarding_Internal_User custom permission. Everyone else gets
+ * the external view, whose queries never select internal-only fields or items — so nothing
+ * internal reaches the browser, whatever the client sends.
+ *
+ * ROLLUPS: progress is maintained by triggers (see OnboardingProgressService), so every edit
+ * path — this controller, the record page, Data Loader, Flows — keeps the numbers right.
  */
 public with sharing class OnboardingDashboardController {
+
+    public static final String INTERNAL_PERMISSION = 'Onboarding_Internal_User';
+
+    /** Tests set this to stand in for the custom permission. */
+    @TestVisible private static Boolean internalOverride;
+
+    public static Boolean isInternalUser() {
+        if (internalOverride != null) return internalOverride;
+        return FeatureManagement.checkPermission(INTERNAL_PERMISSION);
+    }
 
     // ──────────────────────────────────────────────
     // WRAPPER CLASSES
@@ -38,6 +55,7 @@ public with sharing class OnboardingDashboardController {
         @AuraEnabled public Boolean showHeader;
         @AuraEnabled public Boolean showProgress;
         @AuraEnabled public Boolean showBusinessDetails;
+        /** The view the SERVER granted — the LWC renders from this, not from its own property. */
         @AuraEnabled public Boolean isInternal;
     }
 
@@ -47,75 +65,43 @@ public with sharing class OnboardingDashboardController {
     @AuraEnabled(cacheable=true)
     public static DashboardData getDashboard(Id checklistId, String configName, Boolean isInternal) {
         DashboardData data = new DashboardData();
+        Boolean internalView = (isInternal == true) && isInternalUser();
 
-        // 1. Load the checklist with all configured fields
-        List<Checklist__c> checklists = [
-            SELECT Id, Name, RecordType.DeveloperName, Checklist_Type__c, Client_Segment__c,
-                   Status__c, Start_Date__c, Target_Completion_Date__c, Progress_Percent__c,
-                   Preferred_Communication__c, Dashboard_Config_Name__c,
-                   Account__c, Account__r.Name, Contact__c, Contact__r.Name,
-                   Employee_User__c, Employee_User__r.Name,
-                   Onboarding_Specialist__c, Onboarding_Specialist__r.Name,
-                   Sales_Rep__c, Sales_Rep__r.Name,
-                   DBA_Name__c, Legal_Entity_Name__c, Business_Address__c, Tax_ID__c, Date_of_Incorporation__c,
-                   Items_Total__c, Items_Complete__c
-            FROM Checklist__c
-            WHERE Id = :checklistId
-            WITH SECURITY_ENFORCED
-            LIMIT 1
-        ];
-
+        // 1. Checklist
+        List<Checklist__c> checklists = internalView
+            ? queryChecklistInternal(checklistId)
+            : queryChecklistExternal(checklistId);
         if (checklists.isEmpty()) {
             throw new AuraHandledException('Checklist not found or you do not have access.');
         }
         data.checklist = checklists[0];
 
-        // 2. Resolve branding — explicit param wins, else checklist's stored config, else default
+        // 2. Branding — explicit param wins, else the checklist's stored config, else default
         String resolvedConfig = String.isNotBlank(configName)
             ? configName
             : (String.isNotBlank(data.checklist.Dashboard_Config_Name__c) ? data.checklist.Dashboard_Config_Name__c : 'Default');
-        data.brand = getBrandConfig(resolvedConfig, isInternal);
+        data.brand = getBrandConfig(resolvedConfig, internalView);
 
-        // 3. Load items (filter by portal visibility when external)
-        Boolean internalView = (isInternal == true);
-        List<Checklist_Item__c> itemRecords = [
-            SELECT Id, Name, Title__c, Description__c, Internal_Notes__c, Sequence__c,
-                   Required__c, Due_Date__c, Signature_Required__c, Signature_Captured__c,
-                   Status__c, Category__c, Reminder_Count__c, Last_Reminder_Date__c, Reminder_Channel__c,
-                   Requires_Document__c, Document_Count__c, AI_Analysis_Enabled__c, AI_Analysis_Status__c,
-                   Document_Generation_Enabled__c, Steps_Total__c, Steps_Complete__c,
-                   Completed_Date__c, Visible_In_Portal__c
-            FROM Checklist_Item__c
-            WHERE Checklist__c = :checklistId
-            WITH SECURITY_ENFORCED
-            ORDER BY Sequence__c ASC NULLS LAST, Name ASC
-        ];
+        // 3. Items and steps — the external queries exclude internal-only rows and fields
+        List<Checklist_Item__c> itemRecords = internalView
+            ? queryItemsInternal(checklistId)
+            : queryItemsExternal(checklistId);
 
-        // 4. Load all steps in one query, group by item
         Map<Id, List<Checklist_Item_Step__c>> stepsByItem = new Map<Id, List<Checklist_Item_Step__c>>();
-        for (Checklist_Item_Step__c step : [
-            SELECT Id, Name, Title__c, Description__c, Sequence__c, Status__c, Completed_Date__c, Checklist_Item__c
-            FROM Checklist_Item_Step__c
-            WHERE Checklist_Item__r.Checklist__c = :checklistId
-            WITH SECURITY_ENFORCED
-            ORDER BY Sequence__c ASC NULLS LAST, Name ASC
-        ]) {
+        for (Checklist_Item_Step__c step : (internalView ? queryStepsInternal(checklistId) : queryStepsExternal(checklistId))) {
             if (!stepsByItem.containsKey(step.Checklist_Item__c)) {
                 stepsByItem.put(step.Checklist_Item__c, new List<Checklist_Item_Step__c>());
             }
             stepsByItem.get(step.Checklist_Item__c).add(step);
         }
 
-        // 5. Build wrappers
+        // 4. Wrappers + progress for the rows this audience can see
         data.items = new List<ItemWrapper>();
         Integer total = 0;
         Integer complete = 0;
         Date today = Date.today();
 
         for (Checklist_Item__c item : itemRecords) {
-            if (!internalView && item.Visible_In_Portal__c == false) {
-                continue; // hide non-portal items on Experience Cloud
-            }
             ItemWrapper w = new ItemWrapper();
             w.item = item;
             w.steps = stepsByItem.containsKey(item.Id) ? stepsByItem.get(item.Id) : new List<Checklist_Item_Step__c>();
@@ -135,8 +121,94 @@ public with sharing class OnboardingDashboardController {
         data.itemsTotal = total;
         data.itemsComplete = complete;
         data.progressPercent = (total > 0) ? (Decimal.valueOf(complete) / total * 100).setScale(1) : 0;
-
         return data;
+    }
+
+    // ──────────────────────────────────────────────
+    // QUERIES — one pair per audience, so external payloads cannot carry internal fields
+    // ──────────────────────────────────────────────
+    private static List<Checklist__c> queryChecklistInternal(Id checklistId) {
+        return [
+            SELECT Id, Name, RecordType.DeveloperName, Checklist_Type__c, Client_Segment__c,
+                   Status__c, Start_Date__c, Target_Completion_Date__c, Progress_Percent__c,
+                   Preferred_Communication__c, Dashboard_Config_Name__c,
+                   Account__c, Account__r.Name, Contact__c, Contact__r.Name,
+                   Employee_User__c, Employee_User__r.Name,
+                   Onboarding_Specialist__c, Onboarding_Specialist__r.Name,
+                   Sales_Rep__c, Sales_Rep__r.Name,
+                   DBA_Name__c, Legal_Entity_Name__c, Business_Address__c, Tax_ID__c, Date_of_Incorporation__c,
+                   Items_Total__c, Items_Complete__c
+            FROM Checklist__c
+            WHERE Id = :checklistId
+            WITH SECURITY_ENFORCED
+            LIMIT 1
+        ];
+    }
+
+    /** No Tax ID, no sales/manager lookups, no stored (all-items) rollup numbers. */
+    private static List<Checklist__c> queryChecklistExternal(Id checklistId) {
+        return [
+            SELECT Id, Name, Checklist_Type__c, Client_Segment__c,
+                   Status__c, Start_Date__c, Target_Completion_Date__c,
+                   Preferred_Communication__c, Dashboard_Config_Name__c,
+                   DBA_Name__c, Legal_Entity_Name__c, Business_Address__c, Date_of_Incorporation__c
+            FROM Checklist__c
+            WHERE Id = :checklistId
+            WITH SECURITY_ENFORCED
+            LIMIT 1
+        ];
+    }
+
+    private static List<Checklist_Item__c> queryItemsInternal(Id checklistId) {
+        return [
+            SELECT Id, Name, Title__c, Description__c, Internal_Notes__c, Sequence__c,
+                   Required__c, Due_Date__c, Signature_Required__c, Signature_Captured__c,
+                   Status__c, Category__c, Reminder_Count__c, Last_Reminder_Date__c, Reminder_Channel__c,
+                   Requires_Document__c, Document_Count__c, AI_Analysis_Enabled__c, AI_Analysis_Status__c,
+                   Document_Generation_Enabled__c, Steps_Total__c, Steps_Complete__c,
+                   Completed_Date__c, Visible_In_Portal__c
+            FROM Checklist_Item__c
+            WHERE Checklist__c = :checklistId
+            WITH SECURITY_ENFORCED
+            ORDER BY Sequence__c ASC NULLS LAST, Name ASC
+        ];
+    }
+
+    /** Portal-visible items only; Internal_Notes__c and reminder tracking are never selected. */
+    private static List<Checklist_Item__c> queryItemsExternal(Id checklistId) {
+        return [
+            SELECT Id, Name, Title__c, Description__c, Sequence__c,
+                   Required__c, Due_Date__c, Signature_Required__c, Signature_Captured__c,
+                   Status__c, Category__c,
+                   Requires_Document__c, Document_Count__c, AI_Analysis_Status__c,
+                   Steps_Total__c, Steps_Complete__c, Completed_Date__c, Visible_In_Portal__c
+            FROM Checklist_Item__c
+            WHERE Checklist__c = :checklistId
+              AND Visible_In_Portal__c = true
+            WITH SECURITY_ENFORCED
+            ORDER BY Sequence__c ASC NULLS LAST, Name ASC
+        ];
+    }
+
+    private static List<Checklist_Item_Step__c> queryStepsInternal(Id checklistId) {
+        return [
+            SELECT Id, Name, Title__c, Description__c, Sequence__c, Status__c, Completed_Date__c, Checklist_Item__c
+            FROM Checklist_Item_Step__c
+            WHERE Checklist_Item__r.Checklist__c = :checklistId
+            WITH SECURITY_ENFORCED
+            ORDER BY Sequence__c ASC NULLS LAST, Name ASC
+        ];
+    }
+
+    private static List<Checklist_Item_Step__c> queryStepsExternal(Id checklistId) {
+        return [
+            SELECT Id, Name, Title__c, Description__c, Sequence__c, Status__c, Completed_Date__c, Checklist_Item__c
+            FROM Checklist_Item_Step__c
+            WHERE Checklist_Item__r.Checklist__c = :checklistId
+              AND Checklist_Item__r.Visible_In_Portal__c = true
+            WITH SECURITY_ENFORCED
+            ORDER BY Sequence__c ASC NULLS LAST, Name ASC
+        ];
     }
 
     // ──────────────────────────────────────────────
@@ -156,6 +228,7 @@ public with sharing class OnboardingDashboardController {
             LIMIT 1
         ];
 
+        Boolean requested;
         if (!configs.isEmpty()) {
             Dashboard_Config__c c = configs[0];
             bc.configName = c.Name;
@@ -171,7 +244,7 @@ public with sharing class OnboardingDashboardController {
             bc.showHeader = c.Show_Header__c;
             bc.showProgress = c.Show_Progress__c;
             bc.showBusinessDetails = c.Show_Business_Details__c;
-            bc.isInternal = (isInternal != null) ? isInternal : c.Is_Internal__c;
+            requested = (isInternal != null) ? isInternal : c.Is_Internal__c;
         } else {
             // Sensible defaults if no config record found
             bc.configName = 'Default';
@@ -187,8 +260,10 @@ public with sharing class OnboardingDashboardController {
             bc.showHeader = true;
             bc.showProgress = true;
             bc.showBusinessDetails = true;
-            bc.isInternal = (isInternal == true);
+            requested = (isInternal == true);
         }
+        // The internal view is only ever granted to holders of the custom permission.
+        bc.isInternal = (requested == true) && isInternalUser();
         return bc;
     }
 
@@ -197,17 +272,22 @@ public with sharing class OnboardingDashboardController {
     // ──────────────────────────────────────────────
     @AuraEnabled
     public static void completeStep(Id stepId) {
-        Checklist_Item_Step__c step = [
-            SELECT Id, Status__c, Checklist_Item__c
+        List<Checklist_Item_Step__c> steps = [
+            SELECT Id, Status__c, Checklist_Item__c, Checklist_Item__r.Visible_In_Portal__c
             FROM Checklist_Item_Step__c
             WHERE Id = :stepId
             WITH SECURITY_ENFORCED
             LIMIT 1
         ];
-        step.Status__c = 'Completed';
-        step.Completed_Date__c = System.now();
-        update step;
-        recalcItem(step.Checklist_Item__c);
+        if (steps.isEmpty()) {
+            throw newAuraError('Step not found or you do not have access.');
+        }
+        assertCanComplete(steps[0].Checklist_Item__r.Visible_In_Portal__c);
+
+        update new Checklist_Item_Step__c(
+            Id = stepId, Status__c = 'Completed', Completed_Date__c = System.now()
+        );
+        // Item and checklist rollups run in the step/item triggers.
     }
 
     // ──────────────────────────────────────────────
@@ -215,64 +295,39 @@ public with sharing class OnboardingDashboardController {
     // ──────────────────────────────────────────────
     @AuraEnabled
     public static void completeItem(Id itemId) {
-        Checklist_Item__c item = [
-            SELECT Id, Status__c, Checklist__c
+        List<Checklist_Item__c> items = [
+            SELECT Id, Status__c, Visible_In_Portal__c
             FROM Checklist_Item__c
             WHERE Id = :itemId
             WITH SECURITY_ENFORCED
             LIMIT 1
         ];
-        item.Status__c = 'Completed';
-        item.Completed_Date__c = System.now();
-        update item;
-        recalcChecklist(item.Checklist__c);
+        if (items.isEmpty()) {
+            throw newAuraError('Item not found or you do not have access.');
+        }
+        assertCanComplete(items[0].Visible_In_Portal__c);
+
+        update new Checklist_Item__c(
+            Id = itemId, Status__c = 'Completed', Completed_Date__c = System.now()
+        );
+        // Checklist rollup runs in the item trigger.
     }
 
-    // ──────────────────────────────────────────────
-    // ROLLUP HELPERS
-    // ──────────────────────────────────────────────
-    private static void recalcItem(Id itemId) {
-        Integer total = 0;
-        Integer done = 0;
-        for (Checklist_Item_Step__c s : [
-            SELECT Status__c FROM Checklist_Item_Step__c WHERE Checklist_Item__c = :itemId
-        ]) {
-            total++;
-            if (s.Status__c == 'Completed') done++;
+    /**
+     * Internal users may complete anything they can see. Everyone else may only complete
+     * portal-visible work — never an internal-only item such as a compliance gate.
+     * (Record access itself is enforced by "with sharing" on the queries above.)
+     */
+    private static void assertCanComplete(Boolean visibleInPortal) {
+        if (isInternalUser()) return;
+        if (visibleInPortal != true) {
+            throw newAuraError('You do not have permission to complete this item.');
         }
-
-        Checklist_Item__c item = [SELECT Id, Status__c, Completed_Date__c, Checklist__c FROM Checklist_Item__c WHERE Id = :itemId LIMIT 1];
-        item.Steps_Total__c = total;
-        item.Steps_Complete__c = done;
-        if (total > 0 && done == total) {
-            item.Status__c = 'Completed';
-            if (item.Completed_Date__c == null) item.Completed_Date__c = System.now();
-        } else if (done > 0) {
-            item.Status__c = 'In Progress';
-        }
-        update item;
-        recalcChecklist(item.Checklist__c);
     }
 
-    private static void recalcChecklist(Id checklistId) {
-        Integer total = 0;
-        Integer done = 0;
-        for (Checklist_Item__c i : [
-            SELECT Status__c FROM Checklist_Item__c WHERE Checklist__c = :checklistId
-        ]) {
-            total++;
-            if (i.Status__c == 'Completed') done++;
-        }
-
-        Checklist__c cl = [SELECT Id, Status__c, Progress_Percent__c, Items_Total__c, Items_Complete__c FROM Checklist__c WHERE Id = :checklistId LIMIT 1];
-        cl.Items_Total__c = total;
-        cl.Items_Complete__c = done;
-        cl.Progress_Percent__c = (total > 0) ? (Decimal.valueOf(done) / total * 100).setScale(1) : 0;
-        if (total > 0 && done == total) {
-            cl.Status__c = 'Completed';
-        } else if (done > 0 && cl.Status__c == 'Not Started') {
-            cl.Status__c = 'In Progress';
-        }
-        update cl;
+    private static AuraHandledException newAuraError(String message) {
+        AuraHandledException e = new AuraHandledException(message);
+        e.setMessage(message);
+        return e;
     }
 }

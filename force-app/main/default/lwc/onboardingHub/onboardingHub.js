@@ -70,11 +70,16 @@ export default class OnboardingHub extends LightningElement {
         return Math.round(this.progressPercent) + '%';
     }
 
+    /** The view the server granted. The isInternal property is only a request. */
+    get internalView() {
+        return !!(this.data && this.data.brand && this.data.brand.isInternal === true);
+    }
+
     get showBusinessDetails() {
-        return this.brand && this.brand.showBusinessDetails && this.isInternal;
+        return this.brand && this.brand.showBusinessDetails && this.internalView;
     }
     get showInternalNotes() {
-        return this.isInternal === true;
+        return this.internalView;
     }
 
     get overdueCount() {
@@ -168,7 +173,7 @@ export default class OnboardingHub extends LightningElement {
                     steps: (row.steps || []).map(s => ({
                         ...s,
                         isComplete: s.Status__c === 'Completed',
-                        canComplete: s.Status__c !== 'Completed' && this.isInternal,
+                        canComplete: s.Status__c !== 'Completed' && this.internalView,
                         dotClass: s.Status__c === 'Completed' ? 'step-dot step-dot-done' : 'step-dot'
                     }))
                 };

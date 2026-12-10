@@ -47,7 +47,7 @@ public with sharing class OnboardingDocGenerator {
         res.contentVersionId = cv.Id;
 
         // 3. email it to the client
-        if (String.isNotBlank(recipientEmail) && !Test.isRunningTest()) {
+        if (String.isNotBlank(recipientEmail)) {
             Messaging.EmailFileAttachment att = new Messaging.EmailFileAttachment();
             att.setFileName('Onboarding_Design_Document.pdf');
             att.setBody(pdf);
@@ -59,8 +59,15 @@ public with sharing class OnboardingDocGenerator {
             m.setPlainTextBody('Attached is the design / sign-off document for your onboarding. Please review and sign.');
             m.setFileAttachments(new List<Messaging.EmailFileAttachment>{ att });
             m.setSaveAsActivity(false);
-            Messaging.sendEmail(new List<Messaging.SingleEmailMessage>{ m }, false);
-            res.status = 'Generated and emailed';
+            try {
+                Messaging.SendEmailResult[] sent =
+                    Messaging.sendEmail(new List<Messaging.SingleEmailMessage>{ m }, false);
+                res.status = (!sent.isEmpty() && sent[0].isSuccess())
+                    ? 'Generated and emailed' : 'Generated; email failed';
+            } catch (Exception e) {
+                // e.g. org email deliverability is switched off — the file is still saved
+                res.status = 'Generated; email failed: ' + e.getMessage();
+            }
         } else {
             res.status = 'Generated';
         }

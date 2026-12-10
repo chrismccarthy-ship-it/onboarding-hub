@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomPermission xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Grants the internal (ops) view of Onboarding Hub: internal notes, internal-only items, and the right to complete them. Never assign to portal or client users.</description>
+    <isLicensed>false</isLicensed>
+    <label>Onboarding Internal User</label>
+</CustomPermission>

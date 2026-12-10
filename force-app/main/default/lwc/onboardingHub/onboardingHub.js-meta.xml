@@ -17,7 +17,7 @@
             <property name="configName" type="String" label="Branding Config Name" description="Dashboard_Config__c name to apply (e.g. Citi, Citizens, ICE). Blank uses the checklist's stored config." />
             <property name="isInternal" type="Boolean" default="true" label="Internal View" description="On for ops/internal view (shows internal notes + actions). Off for client-facing view." />
         </targetConfig>
-        <targetConfig targets="lightningCommunity__Page,lightningCommunity__Default">
+        <targetConfig targets="lightningCommunity__Default">
             <property name="checklistId" type="String" label="Checklist Id" />
             <property name="configName" type="String" label="Branding Config Name" />
             <property name="isInternal" type="Boolean" default="false" label="Internal View" />

@@ -10,6 +10,7 @@
             <value><fullName>Sent</fullName><default>true</default><label>Sent</label></value>
             <value><fullName>Simulated</fullName><default>false</default><label>Simulated</label></value>
             <value><fullName>Failed</fullName><default>false</default><label>Failed</label></value>
+            <value><fullName>Skipped</fullName><default>false</default><label>Skipped</label></value>
         </valueSetDefinition>
     </valueSet>
 </CustomField>

@@ -1,7 +1,7 @@
 # Onboarding Hub — Solution Guide
 
 *White-label client & employee onboarding for Salesforce — Service Cloud · Experience Cloud · Agentforce.*
-*Covers Phase 1 (platform), Phase 2 (AI document intelligence), and Phase 3 (reminders, notifications, doc-gen). Last updated: 2026-11-04.*
+*Covers Phase 1 (platform), Phase 2 (AI document intelligence), and Phase 3 (reminders, notifications, doc-gen). Last updated: 2026-12-08. Phase 2 source is not in this repository yet.*
 
 ---
 
@@ -54,6 +54,16 @@ It serves three audiences from one data model and one core component:
 
 ---
 
+## Security model (updated in the Sprint 1 hardening)
+
+- **Audience is decided on the server.** The internal view needs the `Onboarding_Internal_User` custom permission (granted by `OnboardingHub_Admin`). The `isInternal` component property is only a request.
+- **External payloads cannot carry internal data.** The external queries do not select `Internal_Notes__c`, `Tax_ID__c`, reminder tracking, or items with `Visible_In_Portal__c = false`. Earlier versions of this guide claimed this while the code only hid those fields in the browser; the code now matches the claim.
+- **Completing work is checked.** Users without the permission can complete portal-visible items only.
+- **Still configuration, not code:** client-to-client isolation relies on `Checklist__c` sharing (Private + sharing sets). Verify with two portal users before a pilot.
+- **Reminders respect consent.** Email is skipped for contacts who opted out; SMS goes to `MobilePhone` and only with `Onboarding_SMS_Opt_In__c` ticked. Skips are logged.
+
+---
+
 ## 3. Data model
 
 - **`Checklist__c`** — the journey. Record types **Client** / **Employee**. Type, segment, status, dates, rolled-up progress %, comms channel, specialist/sales/manager lookups, and AI-populated business fields (`Legal_Entity_Name__c`, `DBA_Name__c`, `Business_Address__c`, `Tax_ID__c`, `Date_of_Incorporation__c`).
@@ -71,10 +81,11 @@ It serves three audiences from one data model and one core component:
 ### Apex
 | Class | Responsibility |
 |---|---|
-| `OnboardingDashboardController` | Cacheable `getDashboard()`, `completeStep/completeItem` + rollups, server-side portal filtering |
+| `OnboardingDashboardController` | Cacheable `getDashboard()`, `completeStep/completeItem`. Decides the audience on the server (`Onboarding_Internal_User` custom permission); external queries never select internal fields or items |
 | `OnboardingDocAnalyzer` / `AnalyzerJob` | Phase 2: read docs → Models API → extract KYC fields → auto-complete/needs-review → platform event |
 | `OnboardingDocService`, `OnboardingRollup` | Phase 2: file ops; standalone checklist rollup |
 | `OnboardingAgentActions` / `OnboardingItemActions` | Agentforce invocable actions |
+| `OnboardingProgressService` + two triggers | Step → item → checklist rollups on every edit path |
 | `OnboardingReminderBatch` / `OnboardingReminderScheduler` | Phase 3: scheduled reminder/escalation engine (quiet-period guarded, callouts-before-DML) |
 | `OnboardingNotifier` | Phase 3: channel router → `Notification_Log__c` |
 | `OnboardingDocGenerator` / `OnboardingDesignDocController` | Phase 3: `@Invocable` PDF generate + email; VF controller |

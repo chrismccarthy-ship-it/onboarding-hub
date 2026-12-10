@@ -40,7 +40,7 @@
                             <span class="chip-dot"></span>
                             {checklist.Checklist_Type__c}
                         </div>
-                        <template if:true={isInternal}>
+                        <template if:true={internalView}>
                             <div class="hub-meta-chip chip-internal">Internal View</div>
                         </template>
                     </div>
@@ -194,7 +194,7 @@
                                     </template>
 
                                     <!-- Item action chips (internal) -->
-                                    <template if:true={isInternal}>
+                                    <template if:true={internalView}>
                                         <div class="item-actions">
                                             <template if:true={row.item.AI_Analysis_Enabled__c}>
                                                 <button class="action-chip action-ai" data-id={row.item.Id} onclick={handleAnalyze}>
