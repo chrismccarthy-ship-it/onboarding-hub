@@ -204,6 +204,23 @@ private class OnboardingPhase3Test {
         System.assertNotEquals(null, r.contentVersionId, 'A file should be created');
     }
 
+    @isTest
+    static void testDesignDocController() {
+        Checklist__c cl = [SELECT Id FROM Checklist__c LIMIT 1];
+        PageReference p = Page.OnboardingDesignDoc;
+        p.getParameters().put('id', cl.Id);
+        Test.setCurrentPage(p);
+        Test.startTest();
+        OnboardingDesignDocController withId = new OnboardingDesignDocController();
+        Test.setCurrentPage(Page.OnboardingDesignDoc);
+        OnboardingDesignDocController withoutId = new OnboardingDesignDocController();
+        Test.stopTest();
+        System.assertNotEquals(null, withId.checklist, 'Checklist should load from the id parameter');
+        System.assertEquals(4, withId.items.size(), 'All items should be listed in the document');
+        System.assertEquals(null, withoutId.checklist, 'No id means an empty document, not an error');
+        System.assertEquals(0, withoutId.items.size());
+    }
+
     private class OkMock implements HttpCalloutMock {
         public HttpResponse respond(HttpRequest req) {
             HttpResponse res = new HttpResponse();

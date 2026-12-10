@@ -1,0 +1,72 @@
+# Validates Phase 1 and Phase 3 against a Salesforce org and runs their Apex tests.
+# It is a check-only deploy: nothing is saved to the org.
+#
+# One-time setup: save the test org's sign-in key as the repository secret SFDX_AUTH_URL.
+# Until that secret exists, the validation job is skipped.
+name: Salesforce validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: salesforce-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Check setup
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - id: check
+        env:
+          SFDX_AUTH_URL: ${{ secrets.SFDX_AUTH_URL }}
+        run: |
+          if [ -n "$SFDX_AUTH_URL" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::The SFDX_AUTH_URL secret is not set, so the Salesforce validation was skipped."
+          fi
+
+  validate:
+    name: Deploy check and Apex tests
+    needs: gate
+    if: needs.gate.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Salesforce CLI
+        run: npm install --global @salesforce/cli
+
+      - name: Sign in to the test org
+        env:
+          SFDX_AUTH_URL: ${{ secrets.SFDX_AUTH_URL }}
+        run: |
+          printf '%s' "$SFDX_AUTH_URL" > "$RUNNER_TEMP/auth.txt"
+          sf org login sfdx-url --sfdx-url-file "$RUNNER_TEMP/auth.txt" --alias ci
+          rm -f "$RUNNER_TEMP/auth.txt"
+
+      - name: Check-only deploy with Apex tests
+        run: |
+          sf project deploy start --dry-run \
+            --source-dir force-app \
+            --source-dir phase3/force-app \
+            --test-level RunSpecifiedTests \
+            --tests OnboardingDashboardControllerTest \
+            --tests OnboardingPhase3Test \
+            --target-org ci \
+            --wait 40
